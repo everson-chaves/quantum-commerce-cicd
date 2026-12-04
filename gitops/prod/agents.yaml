@@ -1,0 +1,44 @@
+# Estado desejado do multiagente em PRODUÇÃO (site da Quantum Commerce).
+# Só muda por pull request depois que a mesma versão rodou em staging.
+# Para lançar um prompt novo: ative o canary com o prompt candidato e um peso baixo;
+# scripts/canary_juiz.py decide promover (vira o prompt estável) ou rollback (ativo: false).
+ambiente: producao
+versao_config: "2026.12.04-1"
+
+llm:
+  provedor: openai_compativel
+  modelo: gpt-4.1-mini
+  timeout_s: 60
+
+subagentes:
+  classificador:
+    prompt: classificador/v1
+    modelo: gpt-4.1-mini
+    decodificacao: { temperature: 0.0, top_p: 1.0, max_tokens: 12, seed: 42 }
+  orquestrador:
+    prompt: qc/orchestrator@1.0
+    modelo: gpt-4.1-mini
+    decodificacao: { temperature: 0.0, top_p: 1.0 }
+  especialistas:
+    entrega:                 { prompt: qc/policies@1.0, decodificacao: { temperature: 0.2, top_p: 0.9 } }
+    divergente:              { prompt: qc/policies@1.0, decodificacao: { temperature: 0.2, top_p: 0.9 } }
+    defeito:                 { prompt: qc/policies@1.0, decodificacao: { temperature: 0.2, top_p: 0.9 } }
+    artigo_proibido:         { prompt: qc/policies@1.0, decodificacao: { temperature: 0.1, top_p: 0.9 } }
+    devolucao_ressarcimento: { prompt: qc/policies@1.0, decodificacao: { temperature: 0.1, top_p: 0.9 } }
+  compositor:
+    prompt: qc/composer@1.0
+    modelo: gpt-4.1-mini
+    decodificacao: { temperature: 0.4, top_p: 0.95 }
+
+feature_flags:
+  multiagente_ativado: true
+  rag_hibrido: false
+  revisao_humana_ativada: true
+  analise_imagem_ativada: false
+
+rollout:
+  estrategia: canary
+  canary:
+    ativo: false
+    prompt_candidato: classificador/v1
+    peso_percentual: 10

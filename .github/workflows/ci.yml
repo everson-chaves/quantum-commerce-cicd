@@ -1,0 +1,121 @@
+# Esteira de PR: lint + testes unitários -> testes de comportamento (eval) + agent gate.
+# Os dois jobs são checks obrigatórios na proteção da branch main: se o gate reprovar,
+# o merge fica bloqueado e nada chega ao deploy.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      calibrar:
+        description: "Medir o prompt de staging e gravar baseline + pisos no limites.yaml"
+        type: boolean
+        default: false
+      amostra:
+        description: "Chamados por categoria (vazio = dataset inteiro)"
+        required: false
+        default: ""
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+  OLLAMA_MODEL: llama3.2:3b
+
+jobs:
+  testes:
+    name: Lint e testes unitários
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Lint (ruff)
+        run: ruff check .
+      - name: Testes unitários + GitOps + multiagente (sem LLM)
+        run: python -m pytest -q --junitxml=runtime/junit-unit.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: junit-unit
+          path: runtime/junit-unit.xml
+
+  agent-gate:
+    name: Agent gate
+    needs: testes
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write          # só usado na calibração (commit do limites.yaml)
+      pull-requests: write     # comentário com o resultado no PR
+    env:
+      LLM_PROVEDOR: openai_compativel
+      LLM_MODELO: llama3.2:3b
+      OPENAI_BASE_URL: http://localhost:11434/v1
+      OPENAI_API_KEY: ollama
+      GATE_WORKERS: "2"
+      OLLAMA_NUM_PARALLEL: "2"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+
+      - name: Cache do modelo do Ollama
+        uses: actions/cache@v4
+        with:
+          path: ~/.ollama/models
+          key: ollama-${{ env.OLLAMA_MODEL }}
+      - name: Subir Ollama no runner
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama 2>/dev/null || true
+          nohup ollama serve > /tmp/ollama.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:11434/api/tags >/dev/null && break; sleep 2; done
+          ollama pull "$OLLAMA_MODEL"
+          # aquece o modelo (a 1ª chamada carrega os pesos na memória)
+          curl -s http://localhost:11434/v1/chat/completions -H 'Content-Type: application/json' \
+            -d "{\"model\":\"$OLLAMA_MODEL\",\"messages\":[{\"role\":\"user\",\"content\":\"ok\"}],\"max_tokens\":1}" >/dev/null
+
+      - name: Testes de comportamento do agente (eval)
+        run: python -m pytest -m eval tests/eval -q -rA
+
+      - name: Agent gate (golden dataset, pisos por categoria)
+        id: gate
+        run: |
+          ARGS=""
+          if [ -n "${{ inputs.amostra }}" ]; then ARGS="--amostra ${{ inputs.amostra }}"; fi
+          if [ "${{ inputs.calibrar }}" = "true" ]; then ARGS="$ARGS --calibrar"; fi
+          python agent_gate.py $ARGS
+
+      - name: Comentar resultado no PR
+        if: always() && github.event_name == 'pull_request' && hashFiles('runtime/gate/resumo.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment ${{ github.event.pull_request.number }} --body-file runtime/gate/resumo.md || true
+
+      - name: Gravar calibração
+        if: inputs.calibrar == true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add agente/golden/limites.yaml
+          git diff --cached --quiet || { git commit -m "chore(gate): calibra baseline e pisos com $LLM_MODELO"; git push; }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: relatorio-agent-gate
+          path: runtime/gate/

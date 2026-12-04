@@ -1,0 +1,87 @@
+# Esteira de entrega: merge na main -> build -> STAGING (+ smoke) -> PRODUÇÃO (+ smoke).
+# Cada ambiente recebe o pacote com o seu gitops/<ambiente>/agents.yaml como config/agents.yaml.
+# Produção usa o environment "producao" do GitHub: configure "Required reviewers" nele para
+# exigir aprovação manual antes de publicar para clientes reais.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  build:
+    name: Build e testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check . && python -m pytest -q
+      - name: Empacotar por ambiente (GitOps -> config/agents.yaml)
+        run: |
+          for amb in staging prod; do
+            rm -rf pacote && mkdir -p pacote/config
+            cp -r agente qc data front servidor.py requirements.txt pacote/
+            rm -rf pacote/data/avaliacao
+            cp gitops/$amb/agents.yaml pacote/config/agents.yaml
+            echo "{\"commit\": \"${GITHUB_SHA::7}\", \"ambiente\": \"$amb\", \"run\": \"${GITHUB_RUN_ID}\"}" > pacote/config/build.json
+            (cd pacote && zip -qr ../pacote-$amb.zip . -x '*/__pycache__/*')
+          done
+          ls -lh pacote-*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pacotes
+          path: pacote-*.zip
+
+  staging:
+    name: Deploy staging
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: https://${{ vars.AZURE_WEBAPP_STAGING }}.azurewebsites.net
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: pacotes }
+      - name: Publicar no Azure Web Apps (staging)
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_STAGING }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE_STAGING }}
+          package: pacote-staging.zip
+      - name: Smoke test staging
+        run: python scripts/smoke_test.py https://${{ vars.AZURE_WEBAPP_STAGING }}.azurewebsites.net --ambiente staging --commit ${GITHUB_SHA::7} | tee -a "$GITHUB_STEP_SUMMARY"
+
+  producao:
+    name: Deploy produção
+    needs: staging
+    runs-on: ubuntu-latest
+    environment:
+      name: producao
+      url: https://${{ vars.AZURE_WEBAPP_PRODUCAO }}.azurewebsites.net
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: pacotes }
+      - name: Publicar no Azure Web Apps (produção)
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_PRODUCAO }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE_PRODUCAO }}
+          package: pacote-prod.zip
+      - name: Smoke test produção
+        run: python scripts/smoke_test.py https://${{ vars.AZURE_WEBAPP_PRODUCAO }}.azurewebsites.net --ambiente producao --commit ${GITHUB_SHA::7} | tee -a "$GITHUB_STEP_SUMMARY"

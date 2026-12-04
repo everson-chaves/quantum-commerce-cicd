@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quantum Commerce · Atendimento</title>
+<style>
+  :root { --tinta:#14213d; --suave:#5c677d; --linha:#dfe3ea; --fundo:#f6f7f9; --marca:#2b59c3; --ok:#1b7f5a; --alerta:#b54708; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--tinta); background:var(--fundo); }
+  header { background:#fff; border-bottom:1px solid var(--linha); padding:14px 24px; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; }
+  #versao { font-size:12px; color:var(--suave); }
+  .chip { display:inline-block; padding:2px 8px; border-radius:999px; background:#eef2fb; color:var(--marca); font-size:12px; margin-left:6px; }
+  main { max-width:880px; margin:28px auto; padding:0 20px; display:grid; gap:20px; }
+  .card { background:#fff; border:1px solid var(--linha); border-radius:10px; padding:20px; }
+  label { font-size:13px; color:var(--suave); display:block; margin-bottom:6px; }
+  textarea, select { width:100%; font:inherit; border:1px solid var(--linha); border-radius:8px; padding:10px; background:#fff; }
+  textarea { min-height:130px; resize:vertical; }
+  .linha { display:flex; gap:12px; align-items:end; flex-wrap:wrap; margin-top:12px; }
+  .linha > div { flex:1; min-width:200px; }
+  button { background:var(--marca); color:#fff; border:0; border-radius:8px; padding:10px 18px; font:inherit; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:wait; }
+  .exemplos button { background:#eef2fb; color:var(--marca); padding:6px 10px; font-size:13px; margin:0 6px 6px 0; }
+  #resultado h2 { font-size:15px; margin:0 0 10px; }
+  .cat { font-weight:600; font-size:18px; }
+  .meta { font-size:12px; color:var(--suave); margin-top:8px; }
+  .resposta { white-space:pre-wrap; background:var(--fundo); border-radius:8px; padding:12px; margin-top:10px; }
+  .erro { color:var(--alerta); }
+  ul.fontes { margin:8px 0 0; padding-left:18px; font-size:13px; color:var(--suave); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Quantum Commerce · Atendimento ao cliente</h1>
+  <div id="versao">carregando…</div>
+</header>
+<main>
+  <section class="card">
+    <label for="texto">Chamado do cliente</label>
+    <textarea id="texto" placeholder="Ex.: Comprei um fone há 15 dias e o pedido continua parado na transportadora."></textarea>
+    <div class="exemplos" style="margin-top:10px">
+      <button type="button" data-ex="Fiz o pedido do headset em 14/03 com prazo de 9 dias úteis e ele nunca chegou. O rastreio está parado há dias.">Entrega</button>
+      <button type="button" data-ex="Logo depois da compra recebi uma mensagem em nome do vendedor pedindo os dados completos do meu cartão para confirmar o pedido.">Golpe do vendedor</button>
+      <button type="button" data-ex="A caixa veio sem lacre e o manual era uma folha fotocopiada, bem diferente do original da marca.">Falsificado</button>
+      <button type="button" data-ex="Cancelei a compra do headset e a plataforma me ofereceu cupom no lugar do dinheiro. Quero o estorno no cartão.">Reembolso</button>
+    </div>
+    <div class="linha">
+      <div>
+        <label for="categoria">Categoria marcada pelo cliente (opcional)</label>
+        <select id="categoria">
+          <option value="">— não informada —</option>
+          <option>entrega</option><option>divergente_defeito</option><option>fraude_vendedor</option>
+          <option>falsificado</option><option>artigo_proibido</option><option>devolucao_ressarcimento</option><option>outros</option>
+        </select>
+      </div>
+      <div style="flex:0 0 auto"><label><input type="checkbox" id="multi" checked> usar multiagente</label></div>
+      <div style="flex:0 0 auto"><button id="enviar">Enviar chamado</button></div>
+    </div>
+  </section>
+  <section class="card" id="resultado" hidden></section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+fetch("versao").then(r => r.json()).then(v => {
+  $("#versao").innerHTML = `ambiente <b>${esc(v.ambiente)}</b><span class="chip">prompt ${esc(v.prompt_classificador)}</span>` +
+    `<span class="chip">config ${esc(v.versao_config)}</span><span class="chip">${esc(v.modelo)}</span>` +
+    (v.canary && v.canary.ativo ? `<span class="chip">canary ${esc(v.canary.prompt_candidato)} · ${v.canary.peso_percentual}%</span>` : "");
+}).catch(() => { $("#versao").textContent = "versão indisponível"; });
+
+document.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => { $("#texto").value = b.dataset.ex; });
+
+$("#enviar").onclick = async () => {
+  const texto = $("#texto").value.trim();
+  const out = $("#resultado");
+  if (!texto) { $("#texto").focus(); return; }
+  $("#enviar").disabled = true; out.hidden = false;
+  out.innerHTML = "<h2>Processando…</h2><div class='meta'>Com o multiagente ligado a resposta pode levar até 1 minuto.</div>";
+  try {
+    const r = await fetch("api/atender", { method:"POST", headers:{ "Content-Type":"application/json" },
+      body: JSON.stringify({ texto, categoria: $("#categoria").value || null, multiagente: $("#multi").checked }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.erro || r.statusText);
+    const fontes = (d.fontes || []).map(f => `<li>${esc(f.titulo || f.doc_id || "")} <code>${esc(f.chunk_id || "")}</code></li>`).join("");
+    out.innerHTML = `<h2>Resultado</h2>
+      <div>Categoria: <span class="cat">${esc(d.categoria)}</span></div>
+      <div class="resposta">${esc(d.resposta)}</div>
+      ${fontes ? `<ul class="fontes">${fontes}</ul>` : ""}
+      <div class="meta">modo ${esc(d.modo_resposta)} · variante ${esc(d.variante)} · prompt ${esc(d.versao_prompt)} ·
+        ${esc(d.provedor)}/${esc(d.modelo)} · ${d.latencia_ms} ms${d.fallback ? " · " + esc(d.fallback) : ""}</div>`;
+  } catch (e) {
+    out.innerHTML = `<h2>Resultado</h2><div class="erro">Falha: ${esc(e.message)}</div>`;
+  } finally { $("#enviar").disabled = false; }
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+# Estado desejado do multiagente no ambiente de STAGING.
+# Qualquer mudança aqui (prompt, modelo, decodificação, flag) entra por pull request,
+# passa pelo agent gate e, depois do merge na main, é implantada em staging pela esteira.
+ambiente: staging
+versao_config: "2026.12.04-1"
+
+llm:
+  provedor: openai_compativel        # openai_compativel | simulado
+  modelo: gpt-4.1-mini               # implantação no Azure AI Foundry (ver docs/ENTREGA.md)
+  timeout_s: 60
+
+subagentes:
+  classificador:                     # roteador da esteira (o "agente de classificação" do case)
+    prompt: classificador/v1
+    modelo: gpt-4.1-mini
+    decodificacao: { temperature: 0.0, top_p: 1.0, max_tokens: 12, seed: 42 }
+  orquestrador:                      # qc/orchestrator.py (function calling para os especialistas)
+    prompt: qc/orchestrator@1.0
+    modelo: gpt-4.1-mini
+    decodificacao: { temperature: 0.0, top_p: 1.0 }
+  especialistas:                     # qc/specialists.py + qc/policies.py (RAG na central de documentos)
+    entrega:                 { prompt: qc/policies@1.0, decodificacao: { temperature: 0.2, top_p: 0.9 } }
+    divergente:              { prompt: qc/policies@1.0, decodificacao: { temperature: 0.2, top_p: 0.9 } }
+    defeito:                 { prompt: qc/policies@1.0, decodificacao: { temperature: 0.2, top_p: 0.9 } }
+    artigo_proibido:         { prompt: qc/policies@1.0, decodificacao: { temperature: 0.1, top_p: 0.9 } }
+    devolucao_ressarcimento: { prompt: qc/policies@1.0, decodificacao: { temperature: 0.1, top_p: 0.9 } }
+  compositor:                        # qc/composer.py (texto final ao cliente)
+    prompt: qc/composer@1.0
+    modelo: gpt-4.1-mini
+    decodificacao: { temperature: 0.4, top_p: 0.95 }
+
+feature_flags:
+  multiagente_ativado: true          # false = só classificador + resposta curta por RAG
+  rag_hibrido: false                 # true = TF-IDF + embeddings (custa API)
+  revisao_humana_ativada: true       # casos sem citação válida vão para a fila humana
+  analise_imagem_ativada: false
+
+rollout:
+  estrategia: canary
+  canary:
+    ativo: false                     # em staging o candidato é testado inteiro (100%)
+    prompt_candidato: classificador/v1
+    peso_percentual: 10
