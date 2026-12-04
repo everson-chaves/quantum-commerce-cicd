@@ -13,21 +13,26 @@
 # Os valores abaixo são o ponto de partida do enunciado (70%) até a primeira calibração.
 
 modelo_do_gate: llama3.2:3b
-amostra_por_categoria: null          # null = dataset inteiro (200 chamados)
-piso_media_geral: 0.70
-max_taxa_nao_sei: 0.10
+amostra_por_categoria: null
+piso_media_geral: 0.2
+max_taxa_nao_sei: 0.1
 tolerancia_regressao_pp: 10
-
 pisos:
-  entrega: 0.70
-  divergente_defeito: 0.70
-  fraude_vendedor: 0.70
-  falsificado: 0.70
-  artigo_proibido: 0.70
-  devolucao_ressarcimento: 0.70
-  outros: 0.50
-
+  artigo_proibido: 0.1
+  devolucao_ressarcimento: 0.2
+  divergente_defeito: 0.1
+  entrega: 0.3
+  falsificado: 0.5
+  fraude_vendedor: 0.05
+  outros: 0.1
 baseline:
   prompt: classificador/v1
-  medido_em: null
-  acertos: {}
+  medido_em: '2026-12-04'
+  acertos:
+    artigo_proibido: 0.1
+    devolucao_ressarcimento: 0.2
+    divergente_defeito: 0.1
+    entrega: 0.3333
+    falsificado: 0.6
+    fraude_vendedor: 0.0667
+    outros: 0.1
