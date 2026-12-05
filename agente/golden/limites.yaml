@@ -14,25 +14,25 @@
 
 modelo_do_gate: llama3.2:3b
 amostra_por_categoria: null
-piso_media_geral: 0.2
+piso_media_geral: 0.55
 max_taxa_nao_sei: 0.1
 tolerancia_regressao_pp: 10
 pisos:
-  artigo_proibido: 0.1
-  devolucao_ressarcimento: 0.2
-  divergente_defeito: 0.1
-  entrega: 0.3
-  falsificado: 0.5
-  fraude_vendedor: 0.05
-  outros: 0.1
+  artigo_proibido: 0.5
+  devolucao_ressarcimento: 0.5
+  divergente_defeito: 0.55
+  entrega: 0.8
+  falsificado: 0.65
+  fraude_vendedor: 0.5
+  outros: 0.5
 baseline:
   prompt: classificador/v1
-  medido_em: '2026-12-04'
+  medido_em: '2026-12-05'
   acertos:
-    artigo_proibido: 0.1
-    devolucao_ressarcimento: 0.2
-    divergente_defeito: 0.1
-    entrega: 0.3333
-    falsificado: 0.6
-    fraude_vendedor: 0.0667
-    outros: 0.1
+    artigo_proibido: 0.6333
+    devolucao_ressarcimento: 0.6333
+    divergente_defeito: 0.6667
+    entrega: 0.9333
+    falsificado: 0.7667
+    fraude_vendedor: 0.6333
+    outros: 0.55
