@@ -146,7 +146,7 @@ def atender(texto: str, categoria: str | None = None, *, chave: str | None = Non
             except Exception as exc:
                 log.warning("multiagente falhou, usando resposta RAG: %s", exc)
                 usar_multi = False
-                saida["fallback"] = f"multiagente indisponível: {type(exc).__name__}"
+                saida["fallback"] = f"multiagente indisponível: {type(exc).__name__}: {str(exc)[:160]}"
         if not usar_multi:
             resposta, fontes = _resposta_rag(texto, rotulo)
             saida.update(resposta=resposta, fontes=fontes, modo_resposta="rag_simples",

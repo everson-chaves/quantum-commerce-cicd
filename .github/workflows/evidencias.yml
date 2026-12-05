@@ -1,0 +1,33 @@
+# Tira os prints de evidência (front, /versao, PR do gate reprovado, runs) com um
+# navegador real e publica como artefato "evidencias".
+name: Evidencias
+
+on:
+  push:
+    branches: [evidencias]
+  workflow_dispatch:
+
+jobs:
+  prints:
+    name: Prints de evidência
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright && python -m playwright install --with-deps chromium
+      - name: Capturar
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          APP_PRD: ${{ vars.AZURE_WEBAPP_PRODUCAO }}
+          APP_STG: ${{ vars.AZURE_WEBAPP_STAGING }}
+        run: python scripts/capturar_evidencias.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evidencias
+          path: runtime/evidencias/

@@ -104,11 +104,20 @@ def ler_prompt(versao: str) -> str:
 
 def params_multiagente(cfg: dict) -> dict[str, dict]:
     """Converte o bloco subagentes do GitOps no formato que qc.llm.LLM aceita."""
+    # O classificador da esteira (rótulo de 1 palavra, max_tokens 12) NÃO é o classificador
+    # interno do multiagente (qc/classifier.py devolve um JSON estruturado). Passar o
+    # max_tokens dele cortava o JSON e derrubava o multiagente em produção. Por isso o
+    # agente "classificador" do qc usa a decodificação do orquestrador, e max_tokens
+    # nunca é repassado ao multiagente.
     sub = cfg["subagentes"]
-    out: dict[str, dict] = {"padrao": sub.get("orquestrador", {}).get("decodificacao", {})}
-    out["classificador"] = sub["classificador"].get("decodificacao", {})
-    out["orquestrador"] = sub["orquestrador"].get("decodificacao", {})
-    out["compositor"] = sub["compositor"].get("decodificacao", {})
+
+    def dec(bloco: dict | None) -> dict:
+        return {k: v for k, v in ((bloco or {}).get("decodificacao") or {}).items() if k != "max_tokens"}
+
+    out: dict[str, dict] = {"padrao": dec(sub.get("orquestrador"))}
+    out["classificador"] = dec(sub.get("orquestrador"))
+    out["orquestrador"] = dec(sub.get("orquestrador"))
+    out["compositor"] = dec(sub.get("compositor"))
     for area, bloco in (sub.get("especialistas") or {}).items():
-        out[f"especialista_{area}"] = (bloco or {}).get("decodificacao", {})
+        out[f"especialista_{area}"] = dec(bloco)
     return out
