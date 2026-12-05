@@ -2,7 +2,7 @@
 # Qualquer mudança aqui (prompt, modelo, decodificação, flag) entra por pull request,
 # passa pelo agent gate e, depois do merge na main, é implantada em staging pela esteira.
 ambiente: staging
-versao_config: "2026.12.04-1"
+versao_config: "2026.12.04-1-v2"
 
 llm:
   provedor: openai_compativel        # openai_compativel | simulado
@@ -11,7 +11,7 @@ llm:
 
 subagentes:
   classificador:                     # roteador da esteira (o "agente de classificação" do case)
-    prompt: classificador/v1
+    prompt: classificador/v2
     modelo: gpt-4.1-mini
     decodificacao: { temperature: 0.0, top_p: 1.0, max_tokens: 12, seed: 42 }
   orquestrador:                      # qc/orchestrator.py (function calling para os especialistas)
