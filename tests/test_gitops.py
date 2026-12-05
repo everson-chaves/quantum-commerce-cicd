@@ -42,6 +42,12 @@ def test_params_chegam_aos_subagentes_do_multiagente():
     assert "especialista_entrega" in p and "compositor" in p and "classificador" in p
 
 
+def test_max_tokens_do_classificador_da_esteira_nao_vaza_para_o_multiagente():
+    # regressão encontrada em produção: max_tokens 12 cortava o JSON do classificador do qc
+    p = params_multiagente(carregar(str(ROOT / "gitops" / "staging" / "agents.yaml")))
+    assert all("max_tokens" not in v for v in p.values())
+
+
 def test_llm_do_multiagente_aplica_decodificacao_por_agente():
     from qc.llm import LLM
     llm = LLM(client=object(), model="x", params_por_agente={"padrao": {"temperature": 0.2},
