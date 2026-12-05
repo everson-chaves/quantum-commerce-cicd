@@ -28,6 +28,8 @@ SINONIMOS = {
     "ressarcimento": "devolucao_ressarcimento",
     "atraso": "entrega",
     "outro": "outros",
+    "outras": "outros",
+    "outra": "outros",
     "naosei": "nao_sei",
 }
 
@@ -58,11 +60,12 @@ def interpretar(saida: str) -> str:
 
 
 def montar_mensagem(texto: str, categoria_informada: str | None = None) -> str:
+    """A categoria marcada pelo cliente NÃO vai para o modelo. Na calibração com o
+    llama3.2:3b, mandar a dica com o aviso "pode estar errada" fez o modelo fugir
+    dela: 8% de acerto quando a dica estava certa contra 49% quando estava errada.
+    O parâmetro fica na assinatura só por compatibilidade."""
     texto = (texto or "").strip()[:MAX_CHARS]
-    msg = f"Reclamação: <<<{texto}>>>"
-    if categoria_informada:
-        msg += f"\nCategoria marcada pelo cliente no formulário (pode estar errada): {categoria_informada}"
-    return msg + "\nResposta:"
+    return f"Reclamação: <<<{texto}>>>\nResposta:"
 
 
 def classificar(texto: str, provedor, prompt: str, decodificacao: dict,

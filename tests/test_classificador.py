@@ -16,6 +16,7 @@ from agente.classificador import classificar, interpretar, montar_mensagem
     ("defeito", "divergente_defeito"),
     ("golpe", "fraude_vendedor"),
     ("não sei", "nao_sei"),
+    ("outras", "outros"),
     ("", "nao_sei"),
     ("banana", "nao_sei"),
 ])
@@ -33,7 +34,11 @@ def test_texto_do_cliente_fica_delimitado_e_truncado():
     msg = montar_mensagem("x" * 10_000, "entrega")
     assert msg.startswith("Reclamação: <<<") and ">>>" in msg
     assert len(msg) < 4300
-    assert "pode estar errada" in msg
+
+
+def test_categoria_do_formulario_nao_vai_para_o_modelo():
+    # a dica enviesava o modelo pequeno (ver docstring de montar_mensagem)
+    assert "entrega" not in montar_mensagem("o pedido atrasou", "entrega").replace("atrasou", "")
 
 
 class _Eco:

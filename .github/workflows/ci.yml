@@ -94,7 +94,14 @@ jobs:
 
       - name: Agent gate (golden dataset, pisos por categoria)
         id: gate
+        env:
+          GATE_LLM: ${{ vars.GATE_LLM }}                 # vazio = Ollama no runner; "azure" = modelo de produção
+          GATE_BASE_URL: ${{ secrets.AZURE_OPENAI_ENDPOINT }}
+          GATE_KEY: ${{ secrets.AZURE_OPENAI_KEY }}
         run: |
+          if [ "$GATE_LLM" = "azure" ]; then
+            export OPENAI_BASE_URL="$GATE_BASE_URL" OPENAI_API_KEY="$GATE_KEY" LLM_MODELO=gpt-4.1-mini GATE_WORKERS=4
+          fi
           ARGS=""
           if [ -n "${{ inputs.amostra }}" ]; then ARGS="--amostra ${{ inputs.amostra }}"; fi
           if [ "${{ inputs.calibrar }}" = "true" ]; then ARGS="$ARGS --calibrar"; fi
@@ -112,7 +119,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add agente/golden/limites.yaml
-          git diff --cached --quiet || { git commit -m "chore(gate): calibra baseline e pisos com $LLM_MODELO"; git push; }
+          git diff --cached --quiet || { git commit -m "chore(gate): calibra baseline e pisos do agent gate"; git push; }
 
       - uses: actions/upload-artifact@v4
         if: always()
